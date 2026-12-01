@@ -23,7 +23,7 @@ The bot sends catalogue information and links only. It cannot transfer Telegram 
 6. For production, use an appropriate long-lived access token and follow Meta's template and 24-hour customer-service-window rules.
 
 ## MongoDB catalogue
-Set MONGODB_URI to your Atlas connection string. Defaults: database mydatabase, collection files, fields file_name,title,name. Configure these to match your existing catalogue.
+Set MONGODB_URI to your Atlas connection string. For compatibility with the existing Nova Filter Bot configuration, FILES_DATABASE_URL is also accepted as a fallback. Defaults match the inspected Nova Filter Bot schema: database Cluster0, collection Files, fields file_name,caption,title,name. Set SECOND_MONGODB_URI (or SECOND_FILES_DATABASE_URL) if you also use a second files database.
 
 Example document:
     {
@@ -42,7 +42,7 @@ Copy .env.example to .env locally.
 
 Required: WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_VERIFY_TOKEN, MONGODB_URI.
 
-Optional: WHATSAPP_APP_SECRET, WHATSAPP_GRAPH_API_VERSION (default v23.0), MONGODB_DATABASE, MONGODB_COLLECTION, MONGODB_SEARCH_FIELDS, MAX_RESULTS (default 5), WHATSAPP_GROUPS_ENABLED (default false), PORT.
+Optional: WHATSAPP_APP_SECRET, WHATSAPP_GRAPH_API_VERSION (default v23.0), SECOND_MONGODB_URI, MONGODB_DATABASE, MONGODB_COLLECTION, MONGODB_SEARCH_FIELDS, MAX_RESULTS (default 5), WHATSAPP_GROUPS_ENABLED (default false), PORT.
 
 ## Run locally
     python -m venv .venv
