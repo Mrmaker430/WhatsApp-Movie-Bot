@@ -6,11 +6,11 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import PlainTextResponse
 from app import config
 from app.catalogue import search_catalogue
-from app.whatsapp import send_text, WhatsAppError
+from app.whatsapp import send_text, send_image, WhatsAppError
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("whatsapp-movie-bot")
-app = FastAPI(title="WhatsApp Movie Bot", version="1.0.0")
+app = FastAPI(title="WhatsApp Movie Bot", version="1.1.0")
 
 @app.get("/")
 async def health():
@@ -25,34 +25,51 @@ async def verify_webhook(request: Request):
         return params.get("hub.challenge", "")
     raise HTTPException(status_code=403, detail="Webhook verification failed")
 
-def verify_signature(raw_body: bytes, signature: str) -> bool:
-    if not config.WHATSAPP_APP_SECRET:
-        return True
-    if not signature.startswith("sha256="):
-        return False
-    expected = hmac.new(config.WHATSAPP_APP_SECRET.encode(), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(signature[7:], expected)
+def safe_url(value):
+    return value if isinstance(value, str) and value.startswith(("https://", "http://")) else None
 
-def format_results(query: str, results: list[dict]) -> str:
-    if not results:
-        return f"🔎 No results found for: {query}\n\nTry another movie or series title."
-    lines = [f"🎬 Results for: {query}", ""]
-    for index, item in enumerate(results, 1):
-        heading = f"{index}. {item['title']}"
-        if item.get("year"):
-            heading += f" ({item['year']})"
-        kind = item.get("type") or item.get("media_type")
-        if kind:
-            heading += f" · {kind}"
-        lines.append(heading)
-        if item.get("overview"):
-            lines.append(item["overview"][:220])
-        link = item.get("detail_url") or item.get("url")
-        if link and link.startswith(("https://", "http://")):
-            lines.append(link)
-        lines.append("")
-    lines.append("Search again by sending another title.")
+def format_movie(item: dict) -> str:
+    title = item.get("title", "Untitled")
+    year = item.get("year")
+    heading = f"🎬 {title}" + (f" ({year})" if year else "")
+    lines = [heading]
+    rating = item.get("imdb_rating")
+    if rating:
+        lines.append(f"⭐ IMDb: {rating}/10")
+    genre = item.get("genre")
+    language = item.get("language")
+    runtime = item.get("runtime")
+    meta = [value for value in (genre, language, runtime) if value]
+    if meta:
+        lines.append(" | ".join(meta))
+    overview = item.get("overview")
+    if overview:
+        lines.extend(["", overview[:700]])
+    links = item.get("qualities") or {}
+    if links:
+        lines.extend(["", "📥 AVAILABLE DOWNLOADS"])
+        for quality, url in links.items():
+            lines.append(f"🎞️ {quality} — {url}")
+    else:
+        lines.extend(["", "📥 DOWNLOAD LINKS", "No direct quality links are stored for this title yet."])
+    detail = safe_url(item.get("detail_url") or item.get("url"))
+    if detail:
+        lines.extend(["", f"More info: {detail}"])
     return "\n".join(lines)[:4096]
+
+async def send_search_results(recipient: str, query: str, results: list[dict]):
+    if not results:
+        await send_text(recipient, f"🔎 No results found for: {query}\n\nTry another movie or series title.")
+        return
+    for item in results:
+        poster = safe_url(item.get("poster"))
+        if poster:
+            caption = f"🎬 {item.get('title', 'Untitled')}"
+            if item.get("year"):
+                caption += f" ({item['year']})"
+            await send_image(recipient, poster, caption[:1024])
+        await send_text(recipient, format_movie(item))
+    await send_text(recipient, "🔎 Search again by sending another movie or series title.")
 
 async def handle_message(message: dict):
     if message.get("type") != "text":
@@ -77,13 +94,14 @@ async def handle_message(message: dict):
             "Send a movie or TV-series name to search the catalogue.\n"
             "Example: Interstellar or Breaking Bad"
         )
-    else:
-        try:
-            reply = format_results(text, await asyncio.to_thread(search_catalogue, text))
-        except Exception:
-            log.exception("Catalogue search failed")
-            reply = "Sorry, search is temporarily unavailable. Please try again later."
-    await send_text(recipient, reply, group=is_group)
+        await send_text(recipient, reply, group=is_group)
+        return
+    try:
+        results = await asyncio.to_thread(search_catalogue, text)
+        await send_search_results(recipient, text, results)
+    except Exception:
+        log.exception("Catalogue search or WhatsApp reply failed")
+        await send_text(recipient, "Sorry, search is temporarily unavailable. Please try again later.", group=is_group)
 
 @app.post("/webhook")
 async def receive_webhook(request: Request):
