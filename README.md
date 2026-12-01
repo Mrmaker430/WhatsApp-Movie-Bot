@@ -6,7 +6,7 @@ An independent WhatsApp movie and TV-series search bot powered by the official M
 - Official WhatsApp webhook verification and incoming text handling.
 - Movie and TV-series title search in MongoDB.
 - Configurable database, collection, and title fields.
-- Returns matching entries, including year/type and optional safe HTTP(S) links.
+- Cinema Premium WhatsApp result layout with poster image, title, IMDb rating, metadata, overview, and explicit quality-specific HTTP(S) links when present.
 - Docker and Render-ready deployment.
 
 ## WhatsApp limitations
@@ -32,6 +32,14 @@ Example document:
       "year": 2014,
       "type": "movie",
       "poster": "https://example.com/poster.jpg",
+      "imdb_rating": "8.7",
+      "genre": "Adventure, Drama, Sci-Fi",
+      "language": "English",
+      "overview": "A short movie synopsis.",
+      "qualities": {
+        "480p": "https://example.com/authorized-480p-link",
+        "720p": "https://example.com/authorized-720p-link"
+      },
       "url": "https://example.com/legal-info-page"
     }
 
@@ -58,3 +66,7 @@ Webhook: GET/POST /webhook
 Create a Web Service from this repository. Choose Docker (Dockerfile is included) or Python. For Python use build command pip install -r requirements.txt and start command uvicorn app.main:app --host 0.0.0.0 --port $PORT. Add the required environment variables in Render, then configure Meta's callback URL.
 
 Never commit .env, access tokens, app secrets, or MongoDB credentials.
+
+
+## Cinema Premium result format
+Search results are sent as a poster image followed by a formatted message containing the title, year, IMDb rating, genre/language/runtime, overview, and quality-specific links. Add an optional `poster` URL and `qualities` (or `download_links`) object to a catalogue document. Only explicit HTTP(S) quality URLs are displayed. Telegram file IDs are never converted into WhatsApp download links. If a document has no quality URLs, the bot says that direct quality links are not stored yet.
