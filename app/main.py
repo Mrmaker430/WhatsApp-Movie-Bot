@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -78,7 +79,7 @@ async def handle_message(message: dict):
         )
     else:
         try:
-            reply = format_results(text, search_catalogue(text))
+            reply = format_results(text, await asyncio.to_thread(search_catalogue, text))
         except Exception:
             log.exception("Catalogue search failed")
             reply = "Sorry, search is temporarily unavailable. Please try again later."
