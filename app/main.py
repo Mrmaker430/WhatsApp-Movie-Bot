@@ -57,9 +57,9 @@ def format_movie(item: dict) -> str:
         lines.extend(["", f"More info: {detail}"])
     return "\n".join(lines)[:4096]
 
-async def send_search_results(recipient: str, query: str, results: list[dict]):
+async def send_search_results(recipient: str, query: str, results: list[dict], *, group: bool = False):
     if not results:
-        await send_text(recipient, f"🔎 No results found for: {query}\n\nTry another movie or series title.")
+        await send_text(recipient, f"🔎 No results found for: {query}\n\nTry another movie or series title.", group=group)
         return
     for item in results:
         poster = safe_url(item.get("poster"))
@@ -67,9 +67,9 @@ async def send_search_results(recipient: str, query: str, results: list[dict]):
             caption = f"🎬 {item.get('title', 'Untitled')}"
             if item.get("year"):
                 caption += f" ({item['year']})"
-            await send_image(recipient, poster, caption[:1024])
-        await send_text(recipient, format_movie(item))
-    await send_text(recipient, "🔎 Search again by sending another movie or series title.")
+            await send_image(recipient, poster, caption[:1024], group=group)
+        await send_text(recipient, format_movie(item), group=group)
+    await send_text(recipient, "🔎 Search again by sending another movie or series title.", group=group)
 
 async def handle_message(message: dict):
     if message.get("type") != "text":
@@ -98,7 +98,7 @@ async def handle_message(message: dict):
         return
     try:
         results = await asyncio.to_thread(search_catalogue, text)
-        await send_search_results(recipient, text, results)
+        await send_search_results(recipient, text, results, group=is_group)
     except Exception:
         log.exception("Catalogue search or WhatsApp reply failed")
         await send_text(recipient, "Sorry, search is temporarily unavailable. Please try again later.", group=is_group)
