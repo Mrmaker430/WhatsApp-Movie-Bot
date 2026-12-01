@@ -5,12 +5,18 @@ from pymongo.errors import PyMongoError
 from app import config
 
 @lru_cache(maxsize=1)
-def get_collection():
+def get_collections():
     if not config.MONGODB_URI:
-        raise RuntimeError("MONGODB_URI is not configured")
-    client = MongoClient(config.MONGODB_URI, serverSelectionTimeoutMS=8000)
-    client.admin.command("ping")
-    return client[config.MONGODB_DATABASE][config.MONGODB_COLLECTION]
+        raise RuntimeError("MONGODB_URI (or FILES_DATABASE_URL) is not configured")
+    primary_client = MongoClient(config.MONGODB_URI, serverSelectionTimeoutMS=8000)
+    primary_client.admin.command("ping")
+    primary = primary_client[config.MONGODB_DATABASE][config.MONGODB_COLLECTION]
+    secondary = None
+    if config.SECOND_MONGODB_URI:
+        secondary_client = MongoClient(config.SECOND_MONGODB_URI, serverSelectionTimeoutMS=8000)
+        secondary_client.admin.command("ping")
+        secondary = secondary_client[config.MONGODB_DATABASE][config.MONGODB_COLLECTION]
+    return primary, secondary
 
 def search_catalogue(query: str) -> list[dict]:
     query = query.strip()
@@ -19,12 +25,23 @@ def search_catalogue(query: str) -> list[dict]:
     pattern = re.compile(re.escape(query), re.IGNORECASE)
     criteria = [{field: pattern} for field in config.MONGODB_SEARCH_FIELDS]
     try:
-        docs = list(get_collection().find({"$or": criteria}).limit(config.MAX_RESULTS))
+        primary, secondary = get_collections()
+        docs = list(primary.find({"$or": criteria}).limit(config.MAX_RESULTS))
+        seen = {str(doc.get("_id")) for doc in docs}
+        if secondary is not None and len(docs) < config.MAX_RESULTS:
+            extra = secondary.find({"$or": criteria}).limit(config.MAX_RESULTS - len(docs))
+            for doc in extra:
+                key = str(doc.get("_id"))
+                if key not in seen:
+                    docs.append(doc)
+                    seen.add(key)
     except PyMongoError as exc:
         raise RuntimeError("Could not query the MongoDB catalogue") from exc
 
     results = []
-    for doc in docs:
+    for doc in docs[:config.MAX_RESULTS]:
+        # Nova Filter Bot stores indexed files mainly as file_name/caption plus
+        # a Telegram file-id in _id. That Telegram id is intentionally never sent.
         title = next((str(doc.get(k)).strip() for k in ("title", "file_name", "name") if doc.get(k)), "Untitled")
         item = {"title": title}
         for key in ("year", "type", "media_type", "overview", "poster", "url", "detail_url"):
