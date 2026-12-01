@@ -18,7 +18,7 @@ async def health():
 @app.get("/webhook", response_class=PlainTextResponse)
 async def verify_webhook(request: Request):
     params = request.query_params
-    if params.get("hub.mode") == "subscribe" and hmac.compare_digest(
+    if config.WHATSAPP_VERIFY_TOKEN and params.get("hub.mode") == "subscribe" and hmac.compare_digest(
         params.get("hub.verify_token", ""), config.WHATSAPP_VERIFY_TOKEN
     ):
         return params.get("hub.challenge", "")
