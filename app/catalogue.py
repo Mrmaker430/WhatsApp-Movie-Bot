@@ -40,13 +40,21 @@ def search_catalogue(query: str) -> list[dict]:
 
     results = []
     for doc in docs[:config.MAX_RESULTS]:
-        # Nova Filter Bot stores indexed files mainly as file_name/caption plus
-        # a Telegram file-id in _id. That Telegram id is intentionally never sent.
         title = next((str(doc.get(k)).strip() for k in ("title", "file_name", "name") if doc.get(k)), "Untitled")
         item = {"title": title}
-        for key in ("year", "type", "media_type", "overview", "poster", "url", "detail_url"):
+        for key in ("year", "type", "media_type", "overview", "poster", "url", "detail_url",
+                    "imdb_rating", "imdb_id", "genre", "language", "runtime"):
             value = doc.get(key)
             if value is not None and isinstance(value, (str, int, float)):
                 item[key] = str(value)
+        # Accept explicit per-quality URLs only; never turn Telegram file IDs into download links.
+        for key in ("qualities", "download_links"):
+            value = doc.get(key)
+            if isinstance(value, dict):
+                item["qualities"] = {
+                    str(quality): str(url) for quality, url in value.items()
+                    if isinstance(url, str) and url.startswith(("https://", "http://"))
+                }
+                break
         results.append(item)
     return results
